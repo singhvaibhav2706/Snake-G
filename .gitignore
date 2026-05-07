@@ -1,0 +1,22 @@
+# Compiled binaries
+*.exe
+*.o
+*.out
+
+# DLL files (users should get these from SFML)
+*.dll
+
+# High score file (optional - remove this line if you want to track it)
+highscore.txt
+
+# Font file (users should copy from their system)
+arial.ttf
+
+# VS Code settings
+.vscode/
+
+# Build artifacts
+*.pdb
+*.ilk
+*.exp
+*.lib
