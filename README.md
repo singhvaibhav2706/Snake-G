@@ -20,8 +20,6 @@ A classic Snake Game built in **C++** using the **SFML 3.x** graphics library. C
 
 ## 📸 Screenshot
 
-> *(Add a screenshot of your game here)*
-
 ---![alt text](<Screenshot (993).png>)
 
 ## 🛠️ Built With
