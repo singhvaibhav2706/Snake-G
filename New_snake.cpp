@@ -1,226 +1,239 @@
-// Snake Game in C++ using SFML 3.x
+// Snake Game in C++17 using SFML 3.x
 
 #include <SFML/Graphics.hpp>
-#include <iostream>
+
+#include <cstddef>
 #include <fstream>
+#include <iostream>
+#include <random>
 #include <string>
+#include <vector>
 
-using namespace sf;
-using namespace std;
-
-const int WIDTH = 800;
-const int HEIGHT = 600;
-const int SIZE = 20;
-const int MAX_LENGTH = 1000;
-
-int snakeX[MAX_LENGTH];
-int snakeY[MAX_LENGTH];
-int snakeLength = 5;
-
-int foodX;
-int foodY;
-
-int dirX = 1;
-int dirY = 0;
-
-int score = 0;
-int highScore = 0;
-
-float delay = 0.1f;
-
-void loadHighScore()
+namespace
 {
-    ifstream file("highscore.txt");
-    if (file.is_open())
-    {
-        file >> highScore;
-        file.close();
-    }
-    else
-    {
-        highScore = 0;
-    }
-}
+constexpr int WIDTH = 800;
+constexpr int HEIGHT = 600;
+constexpr int CELL = 20;
+constexpr int COLS = WIDTH / CELL;
+constexpr int ROWS = HEIGHT / CELL;
 
-void saveHighScore()
-{
-    ofstream file("highscore.txt");
-    if (file.is_open())
-    {
-        file << highScore;
-        file.close();
-    }
-}
+constexpr int START_LENGTH = 5;
+constexpr float START_DELAY = 0.1f; // seconds per move
+constexpr float MIN_DELAY = 0.03f;  // fastest allowed speed
+constexpr float DELAY_STEP = 0.002f;
 
-void generateFood()
-{
-    foodX = rand() % (WIDTH / SIZE);
-    foodY = rand() % (HEIGHT / SIZE);
-}
+const char *HIGHSCORE_FILE = "highscore.txt";
+} // namespace
 
-void moveSnake()
+class SnakeGame
 {
-    for (int i = snakeLength - 1; i > 0; i--)
+public:
+    SnakeGame() : rng(std::random_device{}())
     {
-        snakeX[i] = snakeX[i - 1];
-        snakeY[i] = snakeY[i - 1];
-    }
-    snakeX[0] += dirX;
-    snakeY[0] += dirY;
-}
-
-bool checkCollision()
-{
-    if (snakeX[0] < 0 || snakeX[0] >= WIDTH / SIZE ||
-        snakeY[0] < 0 || snakeY[0] >= HEIGHT / SIZE)
-    {
-        return true;
+        loadHighScore();
+        reset();
     }
 
-    for (int i = 1; i < snakeLength; i++)
+    // Remember the player's wish; it is applied on the next move so that two
+    // quick key presses can never turn the snake back onto itself.
+    void queueDirection(sf::Vector2i d)
     {
-        if (snakeX[0] == snakeX[i] && snakeY[0] == snakeY[i])
-            return true;
+        if (d != -dir)
+            nextDir = d;
     }
 
-    return false;
-}
-
-void resetGame()
-{
-    if (score > highScore)
+    // Advance the game by one grid step.
+    void step()
     {
-        highScore = score;
+        dir = nextDir;
+        const sf::Vector2i head = body.front() + dir;
+        const bool ate = (head == food);
+
+        if (hitsWall(head) || hitsBody(head, ate))
+        {
+            reset();
+            return;
+        }
+
+        body.insert(body.begin(), head);
+        if (!ate)
+        {
+            body.pop_back();
+            return;
+        }
+
+        ++score;
+        if (score > highScore)
+            highScore = score;
+        if (delay > MIN_DELAY)
+            delay -= DELAY_STEP;
+        placeFood();
+    }
+
+    void saveHighScore() const
+    {
+        std::ofstream file(HIGHSCORE_FILE);
+        if (file.is_open())
+            file << highScore;
+    }
+
+    float stepDelay() const { return delay; }
+    int getScore() const { return score; }
+    int getHighScore() const { return highScore; }
+    sf::Vector2i getFood() const { return food; }
+    const std::vector<sf::Vector2i> &getBody() const { return body; }
+
+private:
+    std::vector<sf::Vector2i> body; // body[0] is the head
+    sf::Vector2i dir{1, 0};
+    sf::Vector2i nextDir{1, 0};
+    sf::Vector2i food{0, 0};
+    int score = 0;
+    int highScore = 0;
+    float delay = START_DELAY;
+    std::mt19937 rng;
+
+    void loadHighScore()
+    {
+        std::ifstream file(HIGHSCORE_FILE);
+        if (!(file >> highScore))
+            highScore = 0;
+    }
+
+    void reset()
+    {
+        if (score >= highScore && score > 0)
+            highScore = score;
         saveHighScore();
+
+        score = 0;
+        delay = START_DELAY;
+        dir = nextDir = {1, 0};
+
+        body.clear();
+        for (int i = 0; i < START_LENGTH; ++i)
+            body.push_back({10 - i, 10});
+
+        placeFood();
     }
 
-    snakeLength = 5;
-    score = 0;
-    delay = 0.1f;
-    dirX = 1;
-    dirY = 0;
-
-    for (int i = 0; i < snakeLength; i++)
+    // Pick a random cell that the snake is not occupying.
+    void placeFood()
     {
-        snakeX[i] = 10 - i;
-        snakeY[i] = 10;
+        std::vector<sf::Vector2i> freeCells;
+        for (int y = 0; y < ROWS; ++y)
+            for (int x = 0; x < COLS; ++x)
+            {
+                const sf::Vector2i cell{x, y};
+                bool taken = false;
+                for (const auto &part : body)
+                    if (part == cell)
+                    {
+                        taken = true;
+                        break;
+                    }
+                if (!taken)
+                    freeCells.push_back(cell);
+            }
+
+        if (freeCells.empty()) // the board is full: the player has won
+        {
+            reset();
+            return;
+        }
+        std::uniform_int_distribution<std::size_t> pick(0, freeCells.size() - 1);
+        food = freeCells[pick(rng)];
     }
-}
+
+    static bool hitsWall(sf::Vector2i p)
+    {
+        return p.x < 0 || p.x >= COLS || p.y < 0 || p.y >= ROWS;
+    }
+
+    // The tail cell is vacated on a normal move, so it is safe to enter.
+    bool hitsBody(sf::Vector2i p, bool growing) const
+    {
+        const std::size_t limit = growing ? body.size() : body.size() - 1;
+        for (std::size_t i = 0; i < limit; ++i)
+            if (body[i] == p)
+                return true;
+        return false;
+    }
+};
 
 int main()
 {
-    srand(time(0));
+    sf::RenderWindow window(sf::VideoMode({static_cast<unsigned int>(WIDTH),
+                                           static_cast<unsigned int>(HEIGHT)}),
+                            "Snake Game");
+    window.setFramerateLimit(120);
 
-    // SFML 3.x: VideoMode takes Vector2u
-    RenderWindow window(VideoMode({(unsigned int)WIDTH, (unsigned int)HEIGHT}), "Snake Game");
-
-    loadHighScore();
-
-    for (int i = 0; i < snakeLength; i++)
-    {
-        snakeX[i] = 10 - i;
-        snakeY[i] = 10;
-    }
-
-    generateFood();
-
-    RectangleShape rectangle(Vector2f(SIZE - 2, SIZE - 2));
-
-    // SFML 3.x: Font loaded with openFromFile
-    Font font;
+    // SFML 3.x: fonts are loaded with openFromFile
+    sf::Font font;
     if (!font.openFromFile("arial.ttf"))
     {
-        cout << "Font file not found! Score won't display." << endl;
+        std::cerr << "Font file 'arial.ttf' not found. Place it next to the executable.\n";
+        return 1;
     }
 
-    // SFML 3.x: Text requires font in constructor
-    Text scoreText(font, "", 24);
-    scoreText.setFillColor(Color::White);
+    // SFML 3.x: Text requires a font in its constructor
+    sf::Text scoreText(font, "", 24);
+    scoreText.setFillColor(sf::Color::White);
+    scoreText.setPosition({10.f, 10.f});
 
-    Clock clock;
-    float timer = 0;
+    sf::RectangleShape cell(sf::Vector2f(CELL - 2, CELL - 2));
+
+    SnakeGame game;
+    sf::Clock clock;
+    float timer = 0.f;
 
     while (window.isOpen())
     {
-        float time = clock.restart().asSeconds();
-        timer += time;
+        timer += clock.restart().asSeconds();
 
-        // SFML 3.x: New event handling with pollEvent()
-        while (auto event = window.pollEvent())
+        // SFML 3.x: events come from pollEvent() as std::optional
+        while (const auto event = window.pollEvent())
         {
-            if (event->is<Event::Closed>())
+            if (event->is<sf::Event::Closed>())
             {
+                game.saveHighScore();
                 window.close();
             }
         }
 
-        // SFML 3.x: Keyboard uses Key::
-        if (Keyboard::isKeyPressed(Keyboard::Key::Up) && dirY != 1)
+        using Key = sf::Keyboard::Key;
+        if (sf::Keyboard::isKeyPressed(Key::Up))
+            game.queueDirection({0, -1});
+        if (sf::Keyboard::isKeyPressed(Key::Down))
+            game.queueDirection({0, 1});
+        if (sf::Keyboard::isKeyPressed(Key::Left))
+            game.queueDirection({-1, 0});
+        if (sf::Keyboard::isKeyPressed(Key::Right))
+            game.queueDirection({1, 0});
+
+        if (timer > game.stepDelay())
         {
-            dirX = 0;
-            dirY = -1;
+            timer = 0.f;
+            game.step();
         }
 
-        if (Keyboard::isKeyPressed(Keyboard::Key::Down) && dirY != -1)
+        window.clear(sf::Color::Black);
+
+        cell.setFillColor(sf::Color::Green);
+        for (const auto &part : game.getBody())
         {
-            dirX = 0;
-            dirY = 1;
+            cell.setPosition(sf::Vector2f(static_cast<float>(part.x * CELL),
+                                          static_cast<float>(part.y * CELL)));
+            window.draw(cell);
         }
 
-        if (Keyboard::isKeyPressed(Keyboard::Key::Left) && dirX != 1)
-        {
-            dirX = -1;
-            dirY = 0;
-        }
+        cell.setFillColor(sf::Color::Red);
+        cell.setPosition(sf::Vector2f(static_cast<float>(game.getFood().x * CELL),
+                                      static_cast<float>(game.getFood().y * CELL)));
+        window.draw(cell);
 
-        if (Keyboard::isKeyPressed(Keyboard::Key::Right) && dirX != -1)
-        {
-            dirX = 1;
-            dirY = 0;
-        }
-
-        if (timer > delay)
-        {
-            timer = 0;
-            moveSnake();
-
-            if (snakeX[0] == foodX && snakeY[0] == foodY)
-            {
-                snakeLength++;
-                score++;
-
-                if (delay > 0.03f)
-                    delay -= 0.002f;
-
-                generateFood();
-            }
-
-            if (checkCollision())
-            {
-                resetGame();
-            }
-        }
-
-        window.clear(Color::Black);
-
-        // Draw snake
-        for (int i = 0; i < snakeLength; i++)
-        {
-            // SFML 3.x: setPosition takes Vector2f
-            rectangle.setPosition(Vector2f(snakeX[i] * SIZE, snakeY[i] * SIZE));
-            rectangle.setFillColor(Color::Green);
-            window.draw(rectangle);
-        }
-
-        // Draw food
-        rectangle.setPosition(Vector2f(foodX * SIZE, foodY * SIZE));
-        rectangle.setFillColor(Color::Red);
-        window.draw(rectangle);
-
-        // Draw score
-        scoreText.setString("Score: " + to_string(score) +
-                            "   High Score: " + to_string(highScore));
-        scoreText.setPosition(Vector2f(10, 10));
+        scoreText.setString("Score: " + std::to_string(game.getScore()) +
+                            "   High Score: " + std::to_string(game.getHighScore()));
         window.draw(scoreText);
 
         window.display();
