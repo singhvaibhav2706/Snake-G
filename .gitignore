@@ -1,23 +1,13 @@
-# Compiled binaries
-*.exe
+# Object files and other build output (the ready-to-run build in main/ is kept)
 *.o
 *.out
-
-# DLL files (users should get these from SFML)
-*.dll
-
-# High score file (optional - remove this line if you want to track it)
-highscore.txt
-
-# Font file (users should copy from their system)
-arial.ttf
-
-# VS Code settings
-.vscode/
-
-# Build artifacts
 *.pdb
 *.ilk
 *.exp
 *.lib
+
+# High score file is created when the game runs
 highscore.txt
+
+# VS Code settings
+.vscode/
