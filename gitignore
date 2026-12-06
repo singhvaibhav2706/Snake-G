@@ -1,0 +1,24 @@
+# Compiled binaries (the Windows build is shared through GitHub Releases)
+*.exe
+*.o
+*.out
+
+# DLL files (users should get these from SFML)
+*.dll
+
+# High score file
+highscore.txt
+
+# Local build / release folders and archives
+build/
+main/
+*.zip
+
+# VS Code settings
+.vscode/
+
+# Build artifacts
+*.pdb
+*.ilk
+*.exp
+*.lib
